@@ -1,0 +1,182 @@
+# Splunk Connect for Kubernetes - Production Environment
+# Enterprise-grade log collection and metrics with high availability
+
+# Global configuration
+global:
+  splunk:
+    hec:
+      host: "splunk-prod.company.com"  # Replace with your production Splunk instance
+      port: 8088
+      token: "prod-splunk-token-abcdef123456"  # Replace with your production HEC token
+      protocol: "https"
+      insecureSSL: false  # Use secure SSL in production
+      indexName: "kubernetes-prod"
+      
+    # Load balancer configuration for HA
+    hec_config:
+      hec_health_check_retry_count: 3
+      hec_health_check_retry_interval: 30
+
+# Splunk Universal Forwarder configuration
+splunk-kubernetes-logging:
+  enabled: true
+  
+  # High availability
+  replicaCount: 2
+  
+  # Production resource limits
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+  
+  # Enhanced log collection configuration
+  config:
+    # Advanced container log parsing
+    containers:
+      logFormat: "%Y-%m-%dT%H:%M:%S.%6NZ"
+      logFormatType: "cri"
+      multilineStartRegexp: '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+      
+    # Comprehensive log collection
+    logs:
+      containers:
+        - name: "*"
+          include:
+            - "/var/log/containers/*.log"
+          exclude:
+            - "/var/log/containers/*test*.log"
+            - "/var/log/containers/*debug*.log"
+    
+    # Advanced parsing and enrichment
+    parsers:
+      - name: "json"
+        type: "json"
+        keyName: "log"
+        
+    # Add custom fields
+    customFields:
+      cluster: "production"
+      environment: "prod"
+      region: "us-west-2"
+
+# Splunk Kubernetes Metrics
+splunk-kubernetes-metrics:
+  enabled: true
+  
+  # High availability
+  replicaCount: 2
+  
+  # Production resource limits
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+  
+  # Comprehensive metrics collection
+  config:
+    # Collect all production metrics
+    metrics:
+      - apiVersion: v1
+        kind: Pod
+        labelSelector: "app.kubernetes.io/name=sample-app"
+      
+      - apiVersion: apps/v1
+        kind: Deployment
+        labelSelector: "app.kubernetes.io/name=sample-app"
+        
+      - apiVersion: v1
+        kind: Service
+        labelSelector: "app.kubernetes.io/name=sample-app"
+        
+      - apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        labelSelector: "app.kubernetes.io/name=sample-app"
+        
+      - apiVersion: v1
+        kind: Node
+        
+    # Advanced metric processing
+    aggregation:
+      enabled: true
+      interval: "30s"
+      
+    # Custom metric transforms
+    transforms:
+      - name: "add_cluster_info"
+        type: "add_fields"
+        fields:
+          cluster: "production"
+          environment: "prod"
+
+# Splunk Kubernetes Objects (enabled for full visibility)
+splunk-kubernetes-objects:
+  enabled: true
+  
+  resources:
+    limits:
+      cpu: 200m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  
+  # Object collection configuration
+  config:
+    objects:
+      - apiVersion: v1
+        kind: Namespace
+      - apiVersion: v1
+        kind: Pod
+      - apiVersion: apps/v1
+        kind: Deployment
+      - apiVersion: v1
+        kind: Service
+      - apiVersion: networking.k8s.io/v1
+        kind: Ingress
+
+# Enhanced buffer configuration for production
+buffer:
+  "@type": "file"
+  path: "/opt/splunk-fluentd/var/buffer/kubernetes"
+  flush_thread_count: 4
+  flush_interval: "5s"
+  chunk_limit_size: "5MB"
+  queue_limit_length: 512
+  retry_type: "exponential_backoff"
+  retry_wait: "1s"
+  retry_max_interval: "60s"
+  retry_timeout: "72h"
+  
+# Security configuration
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+# Node affinity for production deployment
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      podAffinityTerm:
+        labelSelector:
+          matchExpressions:
+          - key: app
+            operator: In
+            values:
+            - splunk-kubernetes-logging
+        topologyKey: kubernetes.io/hostname
+
+# Tolerations for dedicated monitoring nodes
+tolerations:
+- key: "monitoring"
+  operator: "Equal"
+  value: "true"
+  effect: "NoSchedule"

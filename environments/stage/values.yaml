@@ -1,0 +1,98 @@
+# Staging Environment Values
+# Overrides default values.yaml for staging deployment
+
+# More replicas than dev, fewer than prod
+replicaCount: 2
+
+image:
+  repository: nginx
+  pullPolicy: IfNotPresent
+  tag: "1.25"  # Use specific stable version for staging
+
+# Service configuration for staging
+service:
+  type: ClusterIP
+  port: 80
+
+# Enable ingress for staging with proper domain
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    cert-manager.io/cluster-issuer: "letsencrypt-staging"
+  hosts:
+    - host: sample-app.staging.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: sample-app-staging-tls
+      hosts:
+        - sample-app.staging.example.com
+
+# Moderate resource requirements for staging
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+# Enable autoscaling with conservative settings
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 70
+
+# Staging-specific environment variables
+env:
+  - name: ENVIRONMENT
+    value: "staging"
+  - name: DEBUG_MODE
+    value: "false"
+  - name: LOG_LEVEL
+    value: "info"
+
+# Standard probes for staging
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Staging labels
+podLabels:
+  environment: staging
+  tier: stage
+
+# Pod disruption budget for staging
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Monitoring configuration
+monitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      environment: staging
+      app.kubernetes.io/name: sample-app
+    path: "/metrics"
+    interval: "15s"
+    scrapeTimeout: "10s"

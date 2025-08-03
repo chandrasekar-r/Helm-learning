@@ -1,0 +1,82 @@
+# Development Environment Values
+# Overrides default values.yaml for development deployment
+
+# Use fewer replicas in dev
+replicaCount: 1
+
+image:
+  repository: nginx
+  pullPolicy: Always  # Always pull latest for dev
+  tag: "latest"  # Use latest tag for dev
+
+# Service configuration for dev
+service:
+  type: NodePort  # NodePort for local dev access
+  port: 80
+  nodePort: 30080
+
+# Enable ingress for dev with local domain
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+  hosts:
+    - host: sample-app.dev.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Lower resource requirements for dev
+resources:
+  limits:
+    cpu: 200m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+# Disable autoscaling in dev
+autoscaling:
+  enabled: false
+
+# Development-specific environment variables
+env:
+  - name: ENVIRONMENT
+    value: "development"
+  - name: DEBUG_MODE
+    value: "true"
+  - name: LOG_LEVEL
+    value: "debug"
+
+# Relaxed probes for development
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 30
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+# Development labels
+podLabels:
+  environment: development
+  tier: dev
+
+# Monitoring configuration
+monitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      environment: development
+      app.kubernetes.io/name: sample-app
+    path: "/metrics"
+    interval: "30s"
+    scrapeTimeout: "10s"

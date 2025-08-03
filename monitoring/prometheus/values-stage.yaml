@@ -1,0 +1,94 @@
+# Prometheus Staging Environment Configuration
+# Balanced configuration between dev and prod
+
+# Prometheus Server Configuration
+prometheus:
+  prometheusSpec:
+    # Storage configuration
+    retention: "15d"
+    retentionSize: "50GB"
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: "standard"
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 100Gi
+    
+    # Resource limits for staging
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+      requests:
+        cpu: 500m
+        memory: 1Gi
+    
+    # Service monitor for staging apps
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        app.kubernetes.io/name: sample-app
+        environment: staging
+
+# AlertManager Configuration
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      limits:
+        cpu: 200m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+    
+    # Staging alerting configuration
+    config:
+      global:
+        smtp_smarthost: 'smtp.staging.com:587'
+        smtp_from: 'alerts@staging.company.com'
+      
+      route:
+        group_by: ['alertname', 'environment']
+        group_wait: 20s
+        group_interval: 2m
+        repeat_interval: 4h
+        receiver: 'staging-team'
+      
+      receivers:
+      - name: 'staging-team'
+        email_configs:
+        - to: 'staging-team@company.com'
+          subject: '[STAGING] Alert: {{ .GroupLabels.alertname }}'
+          body: |
+            {{ range .Alerts }}
+            Alert: {{ .Annotations.summary }}
+            Description: {{ .Annotations.description }}
+            {{ end }}
+
+# Node Exporter (enabled for staging)
+nodeExporter:
+  enabled: true
+  resources:
+    limits:
+      cpu: 100m
+      memory: 100Mi
+    requests:
+      cpu: 50m
+      memory: 50Mi
+
+# Grafana Integration (disabled since we deploy separately)
+grafana:
+  enabled: false
+
+# Kube State Metrics
+kubeStateMetrics:
+  enabled: true
+  resources:
+    limits:
+      cpu: 100m
+      memory: 200Mi
+    requests:
+      cpu: 50m
+      memory: 100Mi

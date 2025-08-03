@@ -1,0 +1,82 @@
+# Splunk Connect for Kubernetes - Development Environment
+# Minimal configuration for log collection and metrics
+
+# Global configuration
+global:
+  splunk:
+    hec:
+      host: "splunk-dev.local"  # Replace with your Splunk instance
+      port: 8088
+      token: "dev-splunk-token-12345"  # Replace with your HEC token
+      protocol: "https"
+      insecureSSL: true  # For dev environment
+      indexName: "kubernetes-dev"
+
+# Splunk Universal Forwarder configuration
+splunk-kubernetes-logging:
+  enabled: true
+  
+  # Resource limits for dev
+  resources:
+    limits:
+      cpu: 200m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  
+  # Log collection configuration
+  config:
+    # Collect logs from specific namespaces
+    containers:
+      logFormat: "%Y-%m-%dT%H:%M:%S.%3NZ"
+      logFormatType: "cri"
+      
+    # Include/exclude patterns
+    logs:
+      containers:
+        - name: "*"
+          include:
+            - "/var/log/containers/*sample-app*.log"
+            - "/var/log/containers/*nginx*.log"
+          exclude:
+            - "/var/log/containers/*test*.log"
+
+# Splunk Kubernetes Metrics
+splunk-kubernetes-metrics:
+  enabled: true
+  
+  # Resource limits for dev
+  resources:
+    limits:
+      cpu: 200m
+      memory: 300Mi
+    requests:
+      cpu: 100m
+      memory: 150Mi
+  
+  # Metrics collection configuration
+  config:
+    # Collect basic metrics for dev
+    metrics:
+      - apiVersion: v1
+        kind: Pod
+        fieldSelector: "status.phase=Running"
+        labelSelector: "app.kubernetes.io/name=sample-app"
+      
+      - apiVersion: apps/v1
+        kind: Deployment
+        labelSelector: "app.kubernetes.io/name=sample-app"
+
+# Splunk Kubernetes Objects (for metadata)
+splunk-kubernetes-objects:
+  enabled: false  # Disabled in dev to save resources
+
+# Buffer configuration
+buffer:
+  "@type": "file"
+  path: "/opt/splunk-fluentd/var/buffer/kubernetes"
+  flush_thread_count: 1
+  flush_interval: "10s"
+  chunk_limit_size: "1MB"
+  queue_limit_length: 128

@@ -1,0 +1,105 @@
+# Prometheus Development Environment Configuration
+# Minimal resource allocation for development
+
+# Prometheus Server Configuration
+prometheus:
+  prometheusSpec:
+    # Storage configuration
+    retention: "7d"
+    retentionSize: "5GB"
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: "standard"  # Use appropriate storage class
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+    
+    # Resource limits for dev
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 200m
+        memory: 512Mi
+    
+    # Service monitor for our sample app
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        app.kubernetes.io/name: sample-app
+        environment: development
+
+# AlertManager Configuration
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      limits:
+        cpu: 100m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 128Mi
+    
+    # Basic alerting configuration
+    config:
+      global:
+        smtp_smarthost: 'localhost:587'
+        smtp_from: 'alerts@dev.local'
+      
+      route:
+        group_by: ['alertname', 'environment']
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 12h
+        receiver: 'dev-team'
+      
+      receivers:
+      - name: 'dev-team'
+        email_configs:
+        - to: 'dev-team@company.com'
+          subject: '[DEV] Alert: {{ .GroupLabels.alertname }}'
+          body: |
+            {{ range .Alerts }}
+            Alert: {{ .Annotations.summary }}
+            Description: {{ .Annotations.description }}
+            {{ end }}
+
+# Node Exporter (disabled in dev to save resources)
+nodeExporter:
+  enabled: false
+
+# Grafana Integration
+grafana:
+  enabled: true
+  adminPassword: "dev-admin-123"
+  service:
+    type: NodePort
+    nodePort: 30300
+  
+  # Pre-configured dashboards
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+      - name: 'default'
+        orgId: 1
+        folder: ''
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/default
+  
+  dashboards:
+    default:
+      kubernetes-cluster:
+        url: https://raw.githubusercontent.com/dotdc/grafana-dashboards-kubernetes/master/dashboards/k8s-system-api-server.json
+      nginx-ingress:
+        url: https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/grafana/dashboards/nginx.json
+
+# Kube State Metrics
+kubeStateMetrics:
+  enabled: true
